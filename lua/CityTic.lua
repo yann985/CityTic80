@@ -5,14 +5,15 @@
 --   2. Carte au hasard
 --   3. Nouvelle partie
 --   4. Quartiers et argent
---   5. Parcs
---   6. Construction et destruction
---   7. Revenus
---   8. Affichage de la carte
---   9. Temps
---  10. Boutons
---  11. Souris
---  12. Boucle du jeu
+--   5. Routes
+--   6. Parcs
+--   7. Construction et destruction
+--   8. Revenus
+--   9. Affichage de la carte
+--  10. Temps
+--  11. Boutons
+--  12. Souris
+--  13. Boucle du jeu
 
 
 -- ========================================
@@ -28,7 +29,13 @@ DETANTE=37
 -- --- Parcs : prix et distance ---
 PRIX_DETANTE=300
 PORTER_DETANTE=2
-BOUTTON_DETANTE=212
+BOUTTON_DETANTE=199
+
+-- --- Routes : prix et distance ---
+ROUTTE=48
+PRIX_ROUTTE=10
+PORTER_ROUTTE=2
+BOUTTON_ROUTTE=218
 
 -- --- Taille de la carte ---
 LARGEUR_CARTIER,HAUTEUR_QUARTIE=10,10
@@ -102,6 +109,7 @@ function nouvele_carte()
 	pinsseau=false
 	vitese=2
 	mode_detante=false
+	mode_routte=false
 	bonuss={}
 	messsage,durer="",0
 
@@ -180,7 +188,34 @@ end
 
 
 -- ========================================
--- 5. PARCS
+-- 5. ROUTES
+-- ========================================
+
+-- --- Y a-t-il une route assez proche ? ---
+function a_une_routte(x,y)
+	for d=1,PORTER_ROUTTE do
+		if mget(x-d,y)==ROUTTE or mget(x+d,y)==ROUTTE
+			or mget(x,y-d)==ROUTTE or mget(x,y+d)==ROUTTE then
+			return true
+		end
+	end
+	return false
+end
+
+-- --- Choisir le dessin selon les routes voisines ---
+function choisire_imaje(caze,x,y)
+	if caze~=ROUTTE then return caze end
+	local forme=0
+	if mget(x,y-1)==ROUTTE then forme=forme+1 end
+	if mget(x+1,y)==ROUTTE then forme=forme+2 end
+	if mget(x,y+1)==ROUTTE then forme=forme+4 end
+	if mget(x-1,y)==ROUTTE then forme=forme+8 end
+	return ROUTTE+forme
+end
+
+
+-- ========================================
+-- 6. PARCS
 -- ========================================
 
 -- --- Cases qui touchent le bonus ---
@@ -213,12 +248,12 @@ end
 
 
 -- ========================================
--- 6. CONSTRUCTION ET DESTRUCTION
+-- 7. CONSTRUCTION ET DESTRUCTION
 -- ========================================
 
--- --- Est-ce une maison ou un parc ? ---
+-- --- Est-ce quelque chose de construit ? ---
 function es_un_batimant(caze)
-	return caze==DETANTE or (caze>=MAISSON1 and caze<=MAISSON1+2)
+	return caze==ROUTTE or caze==DETANTE or (caze>=MAISSON1 and caze<=MAISSON1+2)
 end
 
 -- --- Clic droit : destruction ---
@@ -228,7 +263,7 @@ function detruir(x,y)
 	if not es_un_batimant(caze) then return end
 	mset(x,y,ERBE)
 	if caze==DETANTE then recalculler_bonuse() end
-	dirre("Batiment detruit")
+	dirre(caze==ROUTTE and "Route detruite" or "Batiment detruit")
 end
 
 -- --- Clic gauche : achat, construction, niveau ---
@@ -252,11 +287,17 @@ function cliker(x,y)
 	if caze==EAU then
 		dirre("Impossible sur l'eau")
 	elseif caze==ERBE then
-		if mode_detante then
+		if mode_routte then
+			if paiyer(PRIX_ROUTTE) then mset(x,y,ROUTTE) end
+		elseif not a_une_routte(x,y) then
+			dirre("Il faut une route a 2 cases")
+		elseif mode_detante then
 			poser_detante(x,y)
 		elseif paiyer(PRIX_MAISSON[1]) then
 			mset(x,y,MAISSON1)
 		end
+	elseif caze==ROUTTE then
+		dirre("Route")
 	elseif caze==DETANTE then
 		dirre("Lieu de detente : loyer x2 autour")
 	elseif caze<MAISSON1+2 then
@@ -268,7 +309,7 @@ end
 
 
 -- ========================================
--- 7. REVENUS
+-- 8. REVENUS
 -- ========================================
 
 -- --- Total des loyers par seconde ---
@@ -289,7 +330,7 @@ end
 
 
 -- ========================================
--- 8. AFFICHAGE DE LA CARTE
+-- 9. AFFICHAGE DE LA CARTE
 -- ========================================
 
 -- --- Couleurs sombres hors des quartiers du joueur ---
@@ -311,7 +352,8 @@ function desine_carte()
 				and ecrantX>-LARGEUR_CARTIER*8 and ecrantY>-HAUTEUR_QUARTIE*8 then
 				couleur_s(not posseder(qx,qy))
 				map(qx*LARGEUR_CARTIER,qy*HAUTEUR_QUARTIE,
-					LARGEUR_CARTIER,HAUTEUR_QUARTIE,ecrantX,ecrantY)
+					LARGEUR_CARTIER,HAUTEUR_QUARTIE,ecrantX,ecrantY,
+					-1,1,choisire_imaje)
 				couleur_s(false)
 				rectb(ecrantX,ecrantY,LARGEUR_CARTIER*8+1,HAUTEUR_QUARTIE*8+1,
 					posseder(qx,qy) and 4 or 15)
@@ -328,7 +370,7 @@ function mini_cartte()
 		for x=0,LARGEURE_CARTE-1 do
 			local caze=mget(x,y)
 			local couleure=caze==EAU and 9 or caze==ERBE and 6
-				or caze==DETANTE and 11 or 2
+				or caze==DETANTE and 11 or caze==ROUTTE and 14 or 2
 			rect(deparX+x*2,depardY+y*2,2,2,couleure)
 		end
 	end
@@ -344,7 +386,7 @@ end
 
 
 -- ========================================
--- 9. TEMPS
+-- 10. TEMPS
 -- ========================================
 
 -- --- Compteur et argent chaque seconde ---
@@ -359,7 +401,7 @@ end
 
 
 -- ========================================
--- 10. BOUTONS
+-- 11. BOUTONS
 -- ========================================
 
 -- --- La souris est-elle sur un bouton ? ---
@@ -368,14 +410,25 @@ function sur_boutton(sx,sy,bx)
 end
 
 function sur_detante(sx,sy)
-	return sx>=BOUTTON_DETANTE and sx<240 and sy>=0 and sy<HAUTEUR_BARE
+	return sx>=BOUTTON_DETANTE and sx<BOUTTON_ROUTTE-1 and sy>=0 and sy<HAUTEUR_BARE
+end
+
+-- --- Bouton ROUTE ---
+function sur_routte(sx,sy)
+	return sx>=BOUTTON_ROUTTE and sx<240 and sy>=0 and sy<HAUTEUR_BARE
+end
+
+function dessinne_routte(sx,sy)
+	local fon=mode_routte and 4 or sur_routte(sx,sy) and 14 or 15
+	rect(BOUTTON_ROUTTE,0,240-BOUTTON_ROUTTE,HAUTEUR_BARE,fon)
+	print("ROUTE",BOUTTON_ROUTTE+2,2,mode_routte and 0 or 12,false,1,true)
 end
 
 -- --- Bouton PARC ---
 function dessinne_detante(sx,sy)
 	local fon=mode_detante and 4 or sur_detante(sx,sy) and 14 or 15
-	rect(BOUTTON_DETANTE,0,240-BOUTTON_DETANTE,HAUTEUR_BARE,fon)
-	print("PARC",BOUTTON_DETANTE+3,2,mode_detante and 0 or 12)
+	rect(BOUTTON_DETANTE,0,BOUTTON_ROUTTE-1-BOUTTON_DETANTE,HAUTEUR_BARE,fon)
+	print("PARC",BOUTTON_DETANTE+2,2,mode_detante and 0 or 12,false,1,true)
 end
 
 -- --- Cadre de la zone d'un parc ---
@@ -387,8 +440,12 @@ end
 
 -- --- Clic sur un bouton ---
 function cliker_bouton(sx,sy)
-	if sur_detante(sx,sy) then
+	if sur_routte(sx,sy) then
+		mode_routte=not mode_routte
+		mode_detante=false
+	elseif sur_detante(sx,sy) then
 		mode_detante=not mode_detante
+		mode_routte=false
 	elseif sur_boutton(sx,sy,BOUTON_MOIN) then
 		vitese=borner(vitese-1,1,#VITTESSES)
 	elseif sur_boutton(sx,sy,BOUTTON_PLUS) then
@@ -411,7 +468,7 @@ end
 
 
 -- ========================================
--- 11. SOURIS
+-- 12. SOURIS
 -- ========================================
 
 -- --- Quoi dessiner avec le clic maintenu ---
@@ -419,6 +476,7 @@ function choisire_pinceaux(x,y)
 	if not posseder(x//LARGEUR_CARTIER,y//HAUTEUR_QUARTIE) then return false end
 	local caze=mget(x,y)
 	if caze==ERBE and mode_detante then return false end
+	if mode_routte and caze~=ERBE then return false end
 	if caze==ERBE or caze==MAISSON1 or caze==MAISSON1+1 then return caze end
 	return false
 end
@@ -426,9 +484,15 @@ end
 -- --- Relier deux points sans trou ---
 function trasser(x0,y0,x1,y1)
 	local longeur=math.max(math.abs(x1-x0),math.abs(y1-y0))
+	local avantX,avantY=x0,y0
 	for i=1,longeur do
 		local x=math.floor(x0+(x1-x0)*i/longeur+0.5)
 		local y=math.floor(y0+(y1-y0)*i/longeur+0.5)
+		if mode_routte and x~=avantX and y~=avantY
+			and choisire_pinceaux(x,avantY)==pinsseau then
+			cliker(x,avantY)
+		end
+		avantX,avantY=x,y
 		if choisire_pinceaux(x,y)==pinsseau then
 			cliker(x,y)
 		end
@@ -461,7 +525,7 @@ end
 
 
 -- ========================================
--- 12. BOUCLE DU JEU
+-- 13. BOUCLE DU JEU
 -- ========================================
 
 -- --- Lancement du jeu ---
@@ -530,7 +594,10 @@ function TIC()
 			if caze==DETANTE or (caze==ERBE and mode_detante) then
 				dessinne_porter(x,y)
 			end
-			if caze==DETANTE then aid="Loyer x2 autour"
+			if caze==ROUTTE then aid="Route"
+			elseif caze==DETANTE then aid="Loyer x2 autour"
+			elseif caze==ERBE and mode_routte then aid="Route : "..PRIX_ROUTTE.."$"
+			elseif caze==ERBE and not a_une_routte(x,y) then aid="Il faut une route"
 			elseif caze==ERBE and mode_detante then aid="Detente : "..PRIX_DETANTE.."$"
 			elseif caze==ERBE then aid="Construire : "..PRIX_MAISSON[1].."$"
 			elseif caze==MAISSON1 or caze==MAISSON1+1 then
@@ -551,7 +618,8 @@ function TIC()
 	print(argant.."$",2,2,4)
 	desinne_temps(souriX,sourrisY)
 	dessinne_detante(souriX,sourrisY)
-	print(aid,126,2,12,false,1,true)
+	dessinne_routte(souriX,sourrisY)
+	print(aid,123,2,12,false,1,true)
 
 	-- --- Message en bas ---
 	if durer>0 then
