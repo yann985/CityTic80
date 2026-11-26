@@ -3,6 +3,10 @@
 ERBE=32
 EAU=33
 MAISSON1=34
+DETANTE=37
+PRIX_DETANTE=300
+PORTER_DETANTE=8
+BOUTTON_DETANTE=212
 
 LARGEUR_CARTIER,HAUTEUR_QUARTIE=10,10
 CARTIERS_LARGEURE,QUARTIER_HOTEUR=8,6
@@ -57,6 +61,8 @@ function nouvele_carte()
 	temp=0
 	pinsseau=false
 	vitese=2
+	mode_detante=false
+	bonuss={}
 	messsage,durer="",0
 
 	acheter={}
@@ -117,6 +123,18 @@ function paiyer(pris)
 	return true
 end
 
+function poser_detante(x,y)
+	if not paiyer(PRIX_DETANTE) then return end
+	mset(x,y,DETANTE)
+	for cy=y-PORTER_DETANTE,y+PORTER_DETANTE do
+		for cx=x-PORTER_DETANTE,x+PORTER_DETANTE do
+			if cx>=0 and cx<LARGEURE_CARTE and cy>=0 and cy<HAUTEUR_CARTTE then
+				bonuss[cx+cy*LARGEURE_CARTE]=true
+			end
+		end
+	end
+end
+
 function cliker(x,y)
 	local qx,qy=x//LARGEUR_CARTIER,y//HAUTEUR_QUARTIE
 	if not posseder(qx,qy) then
@@ -133,7 +151,13 @@ function cliker(x,y)
 	if caze==EAU then
 		dirre("Impossible sur l'eau")
 	elseif caze==ERBE then
-		if paiyer(PRIX_MAISSON[1]) then mset(x,y,MAISSON1) end
+		if mode_detante then
+			poser_detante(x,y)
+		elseif paiyer(PRIX_MAISSON[1]) then
+			mset(x,y,MAISSON1)
+		end
+	elseif caze==DETANTE then
+		dirre("Lieu de detente : loyer x2 autour")
 	elseif caze<MAISSON1+2 then
 		if paiyer(PRIX_MAISSON[caze-MAISSON1+2]) then mset(x,y,caze+1) end
 	else
@@ -146,7 +170,11 @@ function revenu()
 	for y=0,HAUTEUR_CARTTE-1 do
 		for x=0,LARGEURE_CARTE-1 do
 			local nivau=mget(x,y)-MAISSON1+1
-			if nivau>=1 and nivau<=3 then totale=totale+GAINT[nivau] end
+			if nivau>=1 and nivau<=3 then
+				local loyer=GAINT[nivau]
+				if bonuss[x+y*LARGEURE_CARTE] then loyer=loyer*2 end
+				totale=totale+loyer
+			end
 		end
 	end
 	return totale
@@ -184,7 +212,8 @@ function mini_cartte()
 	for y=0,HAUTEUR_CARTTE-1 do
 		for x=0,LARGEURE_CARTE-1 do
 			local caze=mget(x,y)
-			local couleure=caze==EAU and 9 or caze==ERBE and 6 or 2
+			local couleure=caze==EAU and 9 or caze==ERBE and 6
+				or caze==DETANTE and 11 or 2
 			rect(deparX+x*2,depardY+y*2,2,2,couleure)
 		end
 	end
@@ -211,8 +240,26 @@ function sur_boutton(sx,sy,bx)
 	return sx>=bx and sx<bx+9 and sy>=0 and sy<HAUTEUR_BARE
 end
 
+function sur_detante(sx,sy)
+	return sx>=BOUTTON_DETANTE and sx<240 and sy>=0 and sy<HAUTEUR_BARE
+end
+
+function dessine_detante(sx,sy)
+	local fond=mode_detante and 4 or sur_detante(sx,sy) and 14 or 15
+	rect(BOUTTON_DETANTE,0,240-BOUTTON_DETANTE,HAUTEUR_BARE,fond)
+	print("PARC",BOUTTON_DETANTE+3,2,mode_detante and 0 or 12)
+end
+
+function dessine_portee(x,y)
+	local cote=(PORTER_DETANTE*2+1)*8
+	rectb((x-PORTER_DETANTE)*8-cameraax,(y-PORTER_DETANTE)*8-cameraay,
+		cote,cote,11)
+end
+
 function cliquer_bouton(sx,sy)
-	if sur_boutton(sx,sy,BOUTON_MOIN) then
+	if sur_detante(sx,sy) then
+		mode_detante=not mode_detante
+	elseif sur_boutton(sx,sy,BOUTON_MOIN) then
 		vitese=borner(vitese-1,1,#VITTESSES)
 	elseif sur_boutton(sx,sy,BOUTTON_PLUS) then
 		vitese=borner(vitese+1,1,#VITTESSES)
@@ -234,6 +281,7 @@ end
 function choisire_pinceaux(x,y)
 	if not posseder(x//LARGEUR_CARTIER,y//HAUTEUR_QUARTIE) then return false end
 	local caze=mget(x,y)
+	if caze==ERBE and mode_detante then return false end
 	if caze==ERBE or caze==MAISSON1 or caze==MAISSON1+1 then return caze end
 	return false
 end
@@ -313,7 +361,12 @@ function TIC()
 		if posseder(qx,qy) then
 			rectb(x*8-cameraax,y*8-cameraay,8,8,12)
 			local caze=mget(x,y)
-			if caze==ERBE then aid="Construire : "..PRIX_MAISSON[1].."$"
+			if caze==DETANTE or (caze==ERBE and mode_detante) then
+				dessine_portee(x,y)
+			end
+			if caze==DETANTE then aid="Loyer x2 autour"
+			elseif caze==ERBE and mode_detante then aid="Detente : "..PRIX_DETANTE.."$"
+			elseif caze==ERBE then aid="Construire : "..PRIX_MAISSON[1].."$"
 			elseif caze==MAISSON1 or caze==MAISSON1+1 then
 				aid="Ameliorer : "..PRIX_MAISSON[caze-MAISSON1+2].."$"
 			end
@@ -329,6 +382,7 @@ function TIC()
 	rect(0,0,240,HAUTEUR_BARE,0)
 	print(argant.."$",2,2,4)
 	desinne_temps(souriX,sourrisY)
+	dessine_detante(souriX,sourrisY)
 	print(aid,126,2,12,false,1,true)
 	if durer>0 then
 		durer=durer-1
