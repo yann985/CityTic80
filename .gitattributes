@@ -1,2 +1,8 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# Les cartouches sont binaires : git ne doit pas les modifier
+*.tic binary
+# Les .lua gardent exactement les fins de ligne de TIC-80
+*.lua -text diff
+outils/hooks/* text eol=lf

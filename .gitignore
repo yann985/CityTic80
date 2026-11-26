@@ -39,3 +39,13 @@ luac.out
 *.x86_64
 *.hex
 
+
+# Reglages et cache de TIC-80, Python
+.local/
+__pycache__/
+
+# Seul CityTic est suivi : les autres jeux restent sur le PC
+*.tic
+!/CityTic.tic
+/lua/*
+!/lua/CityTic.lua
