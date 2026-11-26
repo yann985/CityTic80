@@ -8,12 +8,13 @@
 --   5. Routes
 --   6. Parcs
 --   7. Construction et destruction
---   8. Revenus
---   9. Affichage de la carte
---  10. Temps
---  11. Boutons
---  12. Souris
---  13. Boucle du jeu
+--   8. Habitants
+--   9. Revenus
+--  10. Affichage de la carte
+--  11. Temps
+--  12. Boutons
+--  13. Souris
+--  14. Boucle du jeu
 
 
 -- ========================================
@@ -29,6 +30,7 @@ DETANTE=37
 -- --- Parcs : prix et distance ---
 PRIX_DETANTE=300
 PORTER_DETANTE=2
+VITTESSE_PARQUE=2
 BOUTTON_DETANTE=199
 
 -- --- Routes : prix et distance ---
@@ -49,9 +51,10 @@ BOUTON_MOIN=82
 BOUTTON_PLUS=110
 HAUTEUR_BARE=9
 
--- --- Prix et loyers des maisons ---
+-- --- Prix des maisons et habitants ---
 PRIX_MAISSON={50,100,200}
-GAINT={2,5,12}
+HABITENT_MAXX={2,5,12}
+TEMP_HABITENT=10
 ARGENT_DEPAR=1000
 
 
@@ -111,6 +114,9 @@ function nouvele_carte()
 	mode_detante=false
 	mode_routte=false
 	bonuss={}
+	habitents={}
+	atente={}
+	totale_habitents=0
 	messsage,durer="",0
 
 	-- --- Quartiers au lancement ---
@@ -130,7 +136,8 @@ function nouvele_carte()
 
 	-- --- Position de la vue ---
 	cameraax=borner(meilleureX*LARGEUR_CARTIER*8+40-120,0,LARGEURE_CARTE*8-240)
-	cameraay=borner(meileurY*HAUTEUR_QUARTIE*8+40-68,-HAUTEUR_BARE,HAUTEUR_CARTTE*8-136)
+	cameraay=borner(meileurY*HAUTEUR_QUARTIE*8+40-68,-HAUTEUR_BARE,
+		HAUTEUR_CARTTE*8-136+HAUTEUR_BARE)
 end
 
 -- --- Compter l'herbe d'un quartier ---
@@ -218,32 +225,28 @@ end
 -- 6. PARCS
 -- ========================================
 
--- --- Cases qui touchent le bonus ---
-function marqer_bonuss(x,y)
+-- --- Ajouter ou retirer le bonus d'un parc ---
+function marqer_bonuss(x,y,ajou)
 	for cy=y-PORTER_DETANTE,y+PORTER_DETANTE do
 		for cx=x-PORTER_DETANTE,x+PORTER_DETANTE do
 			if cx>=0 and cx<LARGEURE_CARTE and cy>=0 and cy<HAUTEUR_CARTTE then
-				bonuss[cx+cy*LARGEURE_CARTE]=true
+				local place=cx+cy*LARGEURE_CARTE
+				local nonbre=(bonuss[place] or 0)+ajou
+				bonuss[place]=nonbre>0 and nonbre or nil
 			end
 		end
 	end
 end
 
--- --- Poser un parc ---
+-- --- Poser un parc, jamais dans la zone d'un autre ---
 function poser_detante(x,y)
+	if bonuss[x+y*LARGEURE_CARTE] then
+		dirre("Trop pres d'un autre parc")
+		return
+	end
 	if not paiyer(PRIX_DETANTE) then return end
 	mset(x,y,DETANTE)
-	marqer_bonuss(x,y)
-end
-
--- --- Recalculer tous les bonus ---
-function recalculler_bonuse()
-	bonuss={}
-	for y=0,HAUTEUR_CARTTE-1 do
-		for x=0,LARGEURE_CARTE-1 do
-			if mget(x,y)==DETANTE then marqer_bonuss(x,y) end
-		end
-	end
+	marqer_bonuss(x,y,1)
 end
 
 
@@ -262,7 +265,10 @@ function detruir(x,y)
 	local caze=mget(x,y)
 	if not es_un_batimant(caze) then return end
 	mset(x,y,ERBE)
-	if caze==DETANTE then recalculler_bonuse() end
+	totale_habitents=totale_habitents-(habitents[x+y*LARGEURE_CARTE] or 0)
+	habitents[x+y*LARGEURE_CARTE]=nil
+	atente[x+y*LARGEURE_CARTE]=nil
+	if caze==DETANTE then marqer_bonuss(x,y,-1) end
 	dirre(caze==ROUTTE and "Route detruite" or "Batiment detruit")
 end
 
@@ -295,11 +301,12 @@ function cliker(x,y)
 			poser_detante(x,y)
 		elseif paiyer(PRIX_MAISSON[1]) then
 			mset(x,y,MAISSON1)
+			nouvele_maisson(x,y)
 		end
 	elseif caze==ROUTTE then
 		dirre("Route")
 	elseif caze==DETANTE then
-		dirre("Lieu de detente : loyer x2 autour")
+		dirre("Parc : loyer et habitants x2 autour")
 	elseif caze<MAISSON1+2 then
 		if paiyer(PRIX_MAISSON[caze-MAISSON1+2]) then mset(x,y,caze+1) end
 	else
@@ -309,28 +316,55 @@ end
 
 
 -- ========================================
--- 8. REVENUS
+-- 8. HABITANTS
+-- ========================================
+
+-- --- Un premier habitant dans la maison neuve ---
+function nouvele_maisson(x,y)
+	local place=x+y*LARGEURE_CARTE
+	habitents[place]=1
+	atente[place]=0
+	totale_habitents=totale_habitents+1
+end
+
+-- --- Nombre de places selon le niveau de la maison ---
+function place_maxxi(place)
+	local caze=mget(place%LARGEURE_CARTE,place//LARGEURE_CARTE)
+	return HABITENT_MAXX[caze-MAISSON1+1]
+end
+
+-- --- Arrivee de nouveaux habitants, plus rapide pres d'un parc ---
+function fair_grandire()
+	for place,nonbre in pairs(habitents) do
+		if nonbre<place_maxxi(place) then
+			atente[place]=atente[place]+(bonuss[place] and VITTESSE_PARQUE or 1)
+			if atente[place]>=TEMP_HABITENT then
+				habitents[place]=nonbre+1
+				totale_habitents=totale_habitents+1
+				atente[place]=0
+			end
+		end
+	end
+end
+
+
+-- ========================================
+-- 9. REVENUS
 -- ========================================
 
 -- --- Total des loyers par seconde ---
 function revenu()
 	local totale=0
-	for y=0,HAUTEUR_CARTTE-1 do
-		for x=0,LARGEURE_CARTE-1 do
-			local nivau=mget(x,y)-MAISSON1+1
-			if nivau>=1 and nivau<=3 then
-				local loiyer=GAINT[nivau]
-				if bonuss[x+y*LARGEURE_CARTE] then loiyer=loiyer*2 end
-				totale=totale+loiyer
-			end
-		end
+	for place,nonbre in pairs(habitents) do
+		if bonuss[place] then nonbre=nonbre*2 end
+		totale=totale+nonbre
 	end
 	return totale
 end
 
 
 -- ========================================
--- 9. AFFICHAGE DE LA CARTE
+-- 10. AFFICHAGE DE LA CARTE
 -- ========================================
 
 -- --- Couleurs sombres hors des quartiers du joueur ---
@@ -386,7 +420,7 @@ end
 
 
 -- ========================================
--- 10. TEMPS
+-- 11. TEMPS
 -- ========================================
 
 -- --- Compteur et argent chaque seconde ---
@@ -396,12 +430,13 @@ function avancer_tant()
 		conteur=conteur-60
 		temp=temp+1
 		argant=argant+revenu()
+		fair_grandire()
 	end
 end
 
 
 -- ========================================
--- 11. BOUTONS
+-- 12. BOUTONS
 -- ========================================
 
 -- --- La souris est-elle sur un bouton ? ---
@@ -468,7 +503,7 @@ end
 
 
 -- ========================================
--- 12. SOURIS
+-- 13. SOURIS
 -- ========================================
 
 -- --- Quoi dessiner avec le clic maintenu ---
@@ -525,7 +560,7 @@ end
 
 
 -- ========================================
--- 13. BOUCLE DU JEU
+-- 14. BOUCLE DU JEU
 -- ========================================
 
 -- --- Lancement du jeu ---
@@ -549,7 +584,7 @@ function TIC()
 	if btn(2) then cameraax=cameraax-2 end
 	if btn(3) then cameraax=cameraax+2 end
 	cameraax=borner(cameraax,0,LARGEURE_CARTE*8-240)
-	cameraay=borner(cameraay,-HAUTEUR_BARE,HAUTEUR_CARTTE*8-136)
+	cameraay=borner(cameraay,-HAUTEUR_BARE,HAUTEUR_CARTTE*8-136+HAUTEUR_BARE)
 
 	-- --- Touche R : nouvelle carte ---
 	if keyp(18) then nouvele_carte() end
@@ -561,7 +596,7 @@ function TIC()
 	local souriX,sourrisY,clik,_,clik_droi=mouse()
 	local x,y=(souriX+cameraax)//8,(sourrisY+cameraay)//8
 	local sur_cartte=souriX>=0 and souriX<240
-		and sourrisY>=HAUTEUR_BARE and sourrisY<136
+		and sourrisY>=HAUTEUR_BARE and sourrisY<136-HAUTEUR_BARE
 		and x>=0 and x<LARGEURE_CARTE and y>=0 and y<HAUTEUR_CARTTE
 
 	-- --- Clic gauche ---
@@ -586,6 +621,7 @@ function TIC()
 
 	-- --- Cadre et aide sous la souris ---
 	local aid=""
+	local info=""
 	if sur_cartte then
 		local qx,qy=x//LARGEUR_CARTIER,y//HAUTEUR_QUARTIE
 		if posseder(qx,qy) then
@@ -594,10 +630,16 @@ function TIC()
 			if caze==DETANTE or (caze==ERBE and mode_detante) then
 				dessinne_porter(x,y)
 			end
+			local nonbre=habitents[x+y*LARGEURE_CARTE]
+			if nonbre then
+				info="Maison : "..nonbre.."/"..place_maxxi(x+y*LARGEURE_CARTE).." habitants"
+			end
 			if caze==ROUTTE then aid="Route"
 			elseif caze==DETANTE then aid="Loyer x2 autour"
 			elseif caze==ERBE and mode_routte then aid="Route : "..PRIX_ROUTTE.."$"
 			elseif caze==ERBE and not a_une_routte(x,y) then aid="Il faut une route"
+			elseif caze==ERBE and mode_detante and bonuss[x+y*LARGEURE_CARTE] then
+				aid="Parc trop pres"
 			elseif caze==ERBE and mode_detante then aid="Detente : "..PRIX_DETANTE.."$"
 			elseif caze==ERBE then aid="Construire : "..PRIX_MAISSON[1].."$"
 			elseif caze==MAISSON1 or caze==MAISSON1+1 then
@@ -622,9 +664,13 @@ function TIC()
 	print(aid,123,2,12,false,1,true)
 
 	-- --- Message en bas ---
+	rect(0,127,240,HAUTEUR_BARE,0)
 	if durer>0 then
 		durer=durer-1
-		rect(0,127,240,9,0)
-		print(messsage,2,129,12,false,1,true)
+		info=messsage
 	end
+	print(info,2,129,12,false,1,true)
+	local texete="Habitants : "..totale_habitents
+	local longeur=print(texete,0,-8,0,false,1,true)
+	print(texete,238-longeur,129,4,false,1,true)
 end
