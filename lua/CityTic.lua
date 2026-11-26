@@ -1,26 +1,58 @@
 -- script:  lua
 
+-- SOMMAIRE
+--   1. Constantes
+--   2. Carte au hasard
+--   3. Nouvelle partie
+--   4. Quartiers et argent
+--   5. Parcs
+--   6. Construction et destruction
+--   7. Revenus
+--   8. Affichage de la carte
+--   9. Temps
+--  10. Boutons
+--  11. Souris
+--  12. Boucle du jeu
+
+
+-- ========================================
+-- 1. CONSTANTES
+-- ========================================
+
+-- --- Cases de la carte ---
 ERBE=32
 EAU=33
 MAISSON1=34
 DETANTE=37
+
+-- --- Parcs : prix et distance ---
 PRIX_DETANTE=300
-PORTER_DETANTE=8
+PORTER_DETANTE=2
 BOUTTON_DETANTE=212
 
+-- --- Taille de la carte ---
 LARGEUR_CARTIER,HAUTEUR_QUARTIE=10,10
 CARTIERS_LARGEURE,QUARTIER_HOTEUR=8,6
 LARGEURE_CARTE=LARGEUR_CARTIER*CARTIERS_LARGEURE
 HAUTEUR_CARTTE=HAUTEUR_QUARTIE*QUARTIER_HOTEUR
+
+-- --- Vitesses et boutons ---
 VITTESSES={0.5,1,2,4}
 BOUTON_MOIN=82
 BOUTTON_PLUS=110
 HAUTEUR_BARE=9
 
+-- --- Prix et loyers des maisons ---
 PRIX_MAISSON={50,100,200}
 GAINT={2,5,12}
 ARGENT_DEPAR=1000
 
+
+-- ========================================
+-- 2. CARTE AU HASARD
+-- ========================================
+
+-- --- Valeurs au hasard ---
 function bruie(pas)
 	local grile={}
 	for j=0,HAUTEUR_CARTTE//pas+1 do
@@ -36,6 +68,7 @@ function bruie(pas)
 	end
 end
 
+-- --- Cours d'eau ---
 function rivierre()
 	local x=math.random(10,LARGEURE_CARTE-11)
 	for y=0,HAUTEUR_CARTTE-1 do
@@ -45,6 +78,12 @@ function rivierre()
 	end
 end
 
+
+-- ========================================
+-- 3. NOUVELLE PARTIE
+-- ========================================
+
+-- --- Herbe et eau ---
 function nouvele_carte()
 	math.randomseed(tstamp()+math.floor(time()))
 	local grant,peti=bruie(12),bruie(5)
@@ -56,6 +95,7 @@ function nouvele_carte()
 	end
 	rivierre()
 
+	-- --- Argent, temps et parcs au lancement ---
 	argant=ARGENT_DEPAR
 	conteur=0
 	temp=0
@@ -65,10 +105,12 @@ function nouvele_carte()
 	bonuss={}
 	messsage,durer="",0
 
+	-- --- Quartiers au lancement ---
 	acheter={}
 	for i=0,CARTIERS_LARGEURE*QUARTIER_HOTEUR-1 do acheter[i]=false end
-	nombre_acheter=1
+	nombbre_acheter=1
 
+	-- --- Premier quartier offert ---
 	local meilleureX,meileurY,recor=3,2,-1
 	for qy=2,3 do
 		for qx=2,5 do
@@ -78,10 +120,12 @@ function nouvele_carte()
 	end
 	acheter[meilleureX+meileurY*CARTIERS_LARGEURE]=true
 
+	-- --- Position de la vue ---
 	cameraax=borner(meilleureX*LARGEUR_CARTIER*8+40-120,0,LARGEURE_CARTE*8-240)
 	cameraay=borner(meileurY*HAUTEUR_QUARTIE*8+40-68,-HAUTEUR_BARE,HAUTEUR_CARTTE*8-136)
 end
 
+-- --- Compter l'herbe d'un quartier ---
 function conte_herbe(qx,qy)
 	local nonbre=0
 	for y=qy*HAUTEUR_QUARTIE,qy*HAUTEUR_QUARTIE+HAUTEUR_QUARTIE-1 do
@@ -92,28 +136,39 @@ function conte_herbe(qx,qy)
 	return nonbre
 end
 
-function borner(valeure,mini,maxi)
-	return math.max(mini,math.min(maxi,valeure))
+-- --- Garder un nombre entre deux limites ---
+function borner(valeure,minni,maxxi)
+	return math.max(minni,math.min(maxxi,valeure))
 end
 
+
+-- ========================================
+-- 4. QUARTIERS ET ARGENT
+-- ========================================
+
+-- --- Ce quartier est-il au joueur ? ---
 function posseder(qx,qy)
 	if qx<0 or qy<0 or qx>=CARTIERS_LARGEURE or qy>=QUARTIER_HOTEUR then return false end
 	return acheter[qx+qy*CARTIERS_LARGEURE]
 end
 
+-- --- Un voisin est-il au joueur ? ---
 function voisint(qx,qy)
 	return posseder(qx-1,qy) or posseder(qx+1,qy)
 		or posseder(qx,qy-1) or posseder(qx,qy+1)
 end
 
+-- --- Prix du prochain quartier ---
 function prix_cartier()
-	return 300+150*(nombre_acheter-1)
+	return 300+150*(nombbre_acheter-1)
 end
 
+-- --- Message en bas du jeu ---
 function dirre(texete)
 	messsage,durer=texete,120
 end
 
+-- --- Payer si possible ---
 function paiyer(pris)
 	if argant<pris then
 		dirre("Pas assez d'argent : "..pris.."$")
@@ -123,9 +178,13 @@ function paiyer(pris)
 	return true
 end
 
-function poser_detante(x,y)
-	if not paiyer(PRIX_DETANTE) then return end
-	mset(x,y,DETANTE)
+
+-- ========================================
+-- 5. PARCS
+-- ========================================
+
+-- --- Cases qui touchent le bonus ---
+function marqer_bonuss(x,y)
 	for cy=y-PORTER_DETANTE,y+PORTER_DETANTE do
 		for cx=x-PORTER_DETANTE,x+PORTER_DETANTE do
 			if cx>=0 and cx<LARGEURE_CARTE and cy>=0 and cy<HAUTEUR_CARTTE then
@@ -135,18 +194,60 @@ function poser_detante(x,y)
 	end
 end
 
+-- --- Poser un parc ---
+function poser_detante(x,y)
+	if not paiyer(PRIX_DETANTE) then return end
+	mset(x,y,DETANTE)
+	marqer_bonuss(x,y)
+end
+
+-- --- Recalculer tous les bonus ---
+function recalculler_bonuse()
+	bonuss={}
+	for y=0,HAUTEUR_CARTTE-1 do
+		for x=0,LARGEURE_CARTE-1 do
+			if mget(x,y)==DETANTE then marqer_bonuss(x,y) end
+		end
+	end
+end
+
+
+-- ========================================
+-- 6. CONSTRUCTION ET DESTRUCTION
+-- ========================================
+
+-- --- Est-ce une maison ou un parc ? ---
+function es_un_batimant(caze)
+	return caze==DETANTE or (caze>=MAISSON1 and caze<=MAISSON1+2)
+end
+
+-- --- Clic droit : destruction ---
+function detruir(x,y)
+	if not posseder(x//LARGEUR_CARTIER,y//HAUTEUR_QUARTIE) then return end
+	local caze=mget(x,y)
+	if not es_un_batimant(caze) then return end
+	mset(x,y,ERBE)
+	if caze==DETANTE then recalculler_bonuse() end
+	dirre("Batiment detruit")
+end
+
+-- --- Clic gauche : achat, construction, niveau ---
 function cliker(x,y)
+
+	-- --- Quartier encore libre ---
 	local qx,qy=x//LARGEUR_CARTIER,y//HAUTEUR_QUARTIE
 	if not posseder(qx,qy) then
 		if not voisint(qx,qy) then
 			dirre("Achete d'abord un quartier voisin")
 		elseif paiyer(prix_cartier()) then
 			acheter[qx+qy*CARTIERS_LARGEURE]=true
-			nombre_acheter=nombre_acheter+1
+			nombbre_acheter=nombbre_acheter+1
 			dirre("Quartier achete !")
 		end
 		return
 	end
+
+	-- --- Terrain du joueur ---
 	local caze=mget(x,y)
 	if caze==EAU then
 		dirre("Impossible sur l'eau")
@@ -165,21 +266,33 @@ function cliker(x,y)
 	end
 end
 
+
+-- ========================================
+-- 7. REVENUS
+-- ========================================
+
+-- --- Total des loyers par seconde ---
 function revenu()
 	local totale=0
 	for y=0,HAUTEUR_CARTTE-1 do
 		for x=0,LARGEURE_CARTE-1 do
 			local nivau=mget(x,y)-MAISSON1+1
 			if nivau>=1 and nivau<=3 then
-				local loyer=GAINT[nivau]
-				if bonuss[x+y*LARGEURE_CARTE] then loyer=loyer*2 end
-				totale=totale+loyer
+				local loiyer=GAINT[nivau]
+				if bonuss[x+y*LARGEURE_CARTE] then loiyer=loiyer*2 end
+				totale=totale+loiyer
 			end
 		end
 	end
 	return totale
 end
 
+
+-- ========================================
+-- 8. AFFICHAGE DE LA CARTE
+-- ========================================
+
+-- --- Couleurs sombres hors des quartiers du joueur ---
 SONBRE={[5]=6,[6]=7,[7]=15,[9]=8,[10]=9}
 
 function couleur_s(assombrire)
@@ -188,6 +301,7 @@ function couleur_s(assombrire)
 	end
 end
 
+-- --- Grande carte ---
 function desine_carte()
 	for qy=0,QUARTIER_HOTEUR-1 do
 		for qx=0,CARTIERS_LARGEURE-1 do
@@ -206,6 +320,7 @@ function desine_carte()
 	end
 end
 
+-- --- Mini carte (touche Espace) ---
 function mini_cartte()
 	local deparX,depardY=40,20
 	rect(deparX-3,depardY-3,LARGEURE_CARTE*2+6,HAUTEUR_CARTTE*2+6,0)
@@ -227,6 +342,12 @@ function mini_cartte()
 	end
 end
 
+
+-- ========================================
+-- 9. TEMPS
+-- ========================================
+
+-- --- Compteur et argent chaque seconde ---
 function avancer_tant()
 	conteur=conteur+VITTESSES[vitese]
 	if conteur>=60 then
@@ -236,6 +357,12 @@ function avancer_tant()
 	end
 end
 
+
+-- ========================================
+-- 10. BOUTONS
+-- ========================================
+
+-- --- La souris est-elle sur un bouton ? ---
 function sur_boutton(sx,sy,bx)
 	return sx>=bx and sx<bx+9 and sy>=0 and sy<HAUTEUR_BARE
 end
@@ -244,19 +371,22 @@ function sur_detante(sx,sy)
 	return sx>=BOUTTON_DETANTE and sx<240 and sy>=0 and sy<HAUTEUR_BARE
 end
 
-function dessine_detante(sx,sy)
-	local fond=mode_detante and 4 or sur_detante(sx,sy) and 14 or 15
-	rect(BOUTTON_DETANTE,0,240-BOUTTON_DETANTE,HAUTEUR_BARE,fond)
+-- --- Bouton PARC ---
+function dessinne_detante(sx,sy)
+	local fon=mode_detante and 4 or sur_detante(sx,sy) and 14 or 15
+	rect(BOUTTON_DETANTE,0,240-BOUTTON_DETANTE,HAUTEUR_BARE,fon)
 	print("PARC",BOUTTON_DETANTE+3,2,mode_detante and 0 or 12)
 end
 
-function dessine_portee(x,y)
-	local cote=(PORTER_DETANTE*2+1)*8
+-- --- Cadre de la zone d'un parc ---
+function dessinne_porter(x,y)
+	local cotee=(PORTER_DETANTE*2+1)*8
 	rectb((x-PORTER_DETANTE)*8-cameraax,(y-PORTER_DETANTE)*8-cameraay,
-		cote,cote,11)
+		cotee,cotee,11)
 end
 
-function cliquer_bouton(sx,sy)
+-- --- Clic sur un bouton ---
+function cliker_bouton(sx,sy)
 	if sur_detante(sx,sy) then
 		mode_detante=not mode_detante
 	elseif sur_boutton(sx,sy,BOUTON_MOIN) then
@@ -266,6 +396,7 @@ function cliquer_bouton(sx,sy)
 	end
 end
 
+-- --- Compteur et boutons de vitesse ---
 function dessine_boutton(bx,sinie,souri_dessu)
 	rect(bx,0,9,HAUTEUR_BARE,souri_dessu and 14 or 15)
 	print(sinie,bx+2,2,12)
@@ -278,6 +409,12 @@ function desinne_temps(sx,sy)
 	dessine_boutton(BOUTTON_PLUS,"+",sur_boutton(sx,sy,BOUTTON_PLUS))
 end
 
+
+-- ========================================
+-- 11. SOURIS
+-- ========================================
+
+-- --- Quoi dessiner avec le clic maintenu ---
 function choisire_pinceaux(x,y)
 	if not posseder(x//LARGEUR_CARTIER,y//HAUTEUR_QUARTIE) then return false end
 	local caze=mget(x,y)
@@ -286,6 +423,7 @@ function choisire_pinceaux(x,y)
 	return false
 end
 
+-- --- Relier deux points sans trou ---
 function trasser(x0,y0,x1,y1)
 	local longeur=math.max(math.abs(x1-x0),math.abs(y1-y0))
 	for i=1,longeur do
@@ -297,6 +435,7 @@ function trasser(x0,y0,x1,y1)
 	end
 end
 
+-- --- Suivre le clic gauche ---
 function gerer_click(clik,x,y,sur_cartte)
 	if not clik or key(48) then
 		pinsseau=false
@@ -320,16 +459,27 @@ function gerer_click(clik,x,y,sur_cartte)
 	end
 end
 
+
+-- ========================================
+-- 12. BOUCLE DU JEU
+-- ========================================
+
+-- --- Lancement du jeu ---
 nouvele_carte()
 clic_avent=false
+clik_droi_avant=false
 musique_lancer=false
 
+-- --- Fonction principale : 60 fois par seconde ---
 function TIC()
+
+	-- --- Musique ---
 	if not musique_lancer then
 		music(0,-1,-1,true)
 		musique_lancer=true
 	end
 
+	-- --- Mouvement de la vue au clavier ---
 	if btn(0) then cameraay=cameraay-2 end
 	if btn(1) then cameraay=cameraay+2 end
 	if btn(2) then cameraax=cameraax-2 end
@@ -337,24 +487,40 @@ function TIC()
 	cameraax=borner(cameraax,0,LARGEURE_CARTE*8-240)
 	cameraay=borner(cameraay,-HAUTEUR_BARE,HAUTEUR_CARTTE*8-136)
 
+	-- --- Touche R : nouvelle carte ---
 	if keyp(18) then nouvele_carte() end
 
+	-- --- Temps qui passe ---
 	avancer_tant()
 
-	local souriX,sourrisY,clik=mouse()
+	-- --- Position de la souris ---
+	local souriX,sourrisY,clik,_,clik_droi=mouse()
 	local x,y=(souriX+cameraax)//8,(sourrisY+cameraay)//8
 	local sur_cartte=souriX>=0 and souriX<240
 		and sourrisY>=HAUTEUR_BARE and sourrisY<136
 		and x>=0 and x<LARGEURE_CARTE and y>=0 and y<HAUTEUR_CARTTE
+
+	-- --- Clic gauche ---
 	gerer_click(clik,x,y,sur_cartte)
+
+	-- --- Clic droit ---
+	if clik_droi and not clik_droi_avant and sur_cartte and not key(48) then
+		pinsseau=false
+		detruir(x,y)
+	end
+	clik_droi_avant=clik_droi
+
+	-- --- Clic sur la barre du haut ---
 	if clik and not clic_avent then
-		cliquer_bouton(souriX,sourrisY)
+		cliker_bouton(souriX,sourrisY)
 	end
 	clic_avent=clik
 
+	-- --- Dessin de la carte ---
 	cls(0)
 	desine_carte()
 
+	-- --- Cadre et aide sous la souris ---
 	local aid=""
 	if sur_cartte then
 		local qx,qy=x//LARGEUR_CARTIER,y//HAUTEUR_QUARTIE
@@ -362,7 +528,7 @@ function TIC()
 			rectb(x*8-cameraax,y*8-cameraay,8,8,12)
 			local caze=mget(x,y)
 			if caze==DETANTE or (caze==ERBE and mode_detante) then
-				dessine_portee(x,y)
+				dessinne_porter(x,y)
 			end
 			if caze==DETANTE then aid="Loyer x2 autour"
 			elseif caze==ERBE and mode_detante then aid="Detente : "..PRIX_DETANTE.."$"
@@ -377,13 +543,17 @@ function TIC()
 		end
 	end
 
+	-- --- Mini carte ---
 	if key(48) then mini_cartte() end
 
+	-- --- Barre du haut ---
 	rect(0,0,240,HAUTEUR_BARE,0)
 	print(argant.."$",2,2,4)
 	desinne_temps(souriX,sourrisY)
-	dessine_detante(souriX,sourrisY)
+	dessinne_detante(souriX,sourrisY)
 	print(aid,126,2,12,false,1,true)
+
+	-- --- Message en bas ---
 	if durer>0 then
 		durer=durer-1
 		rect(0,127,240,9,0)
